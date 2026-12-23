@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Load the Truck for the VCS</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: #17130f; color: #e8dfd0; font: 15px/1.45 system-ui, sans-serif;
+    display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 12px; }
+  body.drop { outline: 4px dashed #e0a030; outline-offset: -8px; }
+  h1 { font-size: 20px; margin: 0; }
+  a { color: #f0b850; }
+  #tv { position: relative; width: min(100%, calc((100vh - 210px) * 4 / 3), 1120px); min-width: min(100%, 320px); aspect-ratio: 4 / 3; background: #000; }
+  #tv:fullscreen { width: 100vw; height: 100vh; max-width: none; }
+  canvas { display: block; width: 100%; height: 100%; object-fit: contain; }
+  #paused { position: absolute; inset: 0; display: grid; place-items: center; font-size: 28px; background: #0008; pointer-events: none; }
+  .row { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; }
+  button, select, .file { font: inherit; color: inherit; background: #3a2c20; border: 1px solid #6b5238; border-radius: 4px; padding: 6px 12px; cursor: pointer; }
+  button:hover, .file:hover, select:hover { background: #4d3a2a; }
+  button[aria-pressed="true"] { background: #a5601c; }
+  :focus-visible { outline: 2px solid #f0b850; outline-offset: 2px; }
+  .file input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .file:focus-within { outline: 2px solid #f0b850; outline-offset: 2px; }
+  #status { margin: 0; min-height: 1.45em; text-align: center; }
+  #status.bad { color: #ff9c80; }
+  #touch { display: none; width: 100%; max-width: 640px; justify-content: space-between; touch-action: none; user-select: none; -webkit-user-select: none; }
+  body.touch #touch { display: flex; }
+  #pad { width: 156px; height: 156px; border-radius: 50%; background: #3a2c20; border: 1px solid #6b5238; position: relative; }
+  #nub { position: absolute; left: 50%; top: 50%; width: 60px; height: 60px; margin: -30px; border-radius: 50%; background: #1d1712; }
+  #fire { width: 110px; height: 110px; border-radius: 50%; background: #b3281c; align-self: center; }
+  table { border-collapse: collapse; }
+  td, th { padding: 2px 12px 2px 0; text-align: left; vertical-align: top; }
+  details { max-width: 44em; }
+  summary { cursor: pointer; text-align: center; }
+  footer { max-width: 60em; text-align: center; font-size: 12px; color: #a89c8a; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<h1>Load the Truck for the VCS</h1>
+<div id="tv"><canvas id="screen" width="1280" height="864" aria-label="The television picture"></canvas><div id="paused" hidden>Paused</div></div>
+<p id="status" role="status">Loading</p>
+<div id="touch"><div id="pad"><div id="nub"></div></div><button id="fire" aria-label="Fire"></button></div>
+<div class="row">
+  <button id="reset">Reset</button>
+  <button id="mute" aria-pressed="false">Mute</button>
+  <button id="pause" aria-pressed="false">Pause</button>
+  <button id="full">Full screen</button>
+  <a href="load-the-truck.a26" download>Download the cartridge</a>
+</div>
+<div hidden>
+  <input type="file" id="file"><button id="select"></button><button id="bw"></button><button id="left"></button><button id="right"></button>
+  <select id="controller"><option value="0"></option></select><select id="region"><option value="-1"></option></select>
+  <select id="mapper"></select><button id="blend" aria-pressed="false"></button><button id="power"></button>
+</div>
+<details open>
+  <summary>How to play</summary>
+  <p>Put every box in the truck. Fill it. Close the doors.</p>
+  <table>
+    <tr><th>Walk and turn</th><td>Up and Down, Left and Right. A gamepad or a touch screen works too; the red button is Space.</td></tr>
+    <tr><th>Take or put down a box</th><td>Tap Space. The white arrow shows which box, or where it goes.</td></tr>
+    <tr><th>Sidestep</th><td>Hold Space and press Left or Right.</td></tr>
+    <tr><th>Close the doors</th><td>When the bar turns white, stand outside the truck, face it and tap Space.</td></tr>
+    <tr><th>Other keys</th><td>2 Reset, P pause, M mute, F full screen</td></tr>
+  </table>
+</details>
+<footer>
+  A game by TheGrumpyGameDev for the Atari 2600 Video Computer System; not made or endorsed by Atari.
+  The game and the emulator it runs in were built by Claude, an AI agent (Claude Code), at the author's direction.<br>
+  <a href="https://playdeezgames.github.io/load-the-truck/">the original game</a> &middot;
+  <a href="https://playdeezgames.github.io/vcs-emulator/">the emulator</a> &middot;
+  <a href="https://github.com/playdeezgames/load-the-truck-vcs">source</a> &middot;
+  <a href="https://thegrumpygamedev.itch.io/">itch.io</a> &middot;
+  <a href="https://playdeezgames.github.io/oeuvre-of-splorr/">more games</a>
+</footer>
+<script src="odin.js?v=9e1d662b00"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+// Same order as vcs.Mapper.
+const MAPPERS = ["automatic", "2K or 4K", "CommaVid (CV)", "Atari 8K (F8)", "Atari 16K (F6)", "Atari 32K (F4)", "CBS 12K (FA)",
+  "Activision 8K (FE)", "Parker Brothers 8K (E0)", "M Network 16K (E7)", "Tigervision (3F)"];
+MAPPERS.forEach((name, i) => $("mapper").add(new Option("Cartridge: " + name, i)));
+
+const WIDTH = 160;
+const mem = new odin.WasmMemoryInterface();
+let vcs = null, cartridge = null, name = "", paused = false, failed = false;
+
+// Picture: the frame goes up by whole numbers first, so every pixel keeps a clean edge, then the browser fits it.
+const screen = $("screen"), pen = screen.getContext("2d");
+const small = document.createElement("canvas"), smallPen = small.getContext("2d");
+small.width = WIDTH;
+function draw() {
+  const height = vcs.platform_frame_height();
+  if (small.height !== height) { small.height = height; }
+  if (screen.height !== height * 4) { screen.height = height * 4; }
+  const bytes = new Uint8ClampedArray(mem.memory.buffer, vcs.platform_frame_ptr(), WIDTH * height * 4);
+  smallPen.putImageData(new ImageData(bytes, WIDTH, height), 0, 0);
+  pen.imageSmoothingEnabled = false;
+  pen.drawImage(small, 0, 0, screen.width, screen.height);
+}
+
+// Sound: the machine makes two samples a scanline; a worklet stretches them to the speaker's rate and nudges its
+// speed to keep the queue near its target.
+const WORKLET = `registerProcessor("tia", class extends AudioWorkletProcessor {
+  constructor() {
+    super();
+    this.ring = new Float32Array(16384); this.read = 0; this.write = 0; this.at = 0; this.last = 0; this.going = false; this.rate = 31400;
+    this.port.onmessage = ({ data }) => {
+      this.rate = data.rate;
+      for (const s of data.samples) this.ring[this.write++ & 16383] = s;
+      if (this.write - this.read > this.rate * 0.2) this.read = this.write - (this.rate * 0.05 | 0);
+    };
+  }
+  process(_, [out]) {
+    const target = this.rate * 0.05;
+    for (let i = 0; i < out[0].length; i++) {
+      const queued = this.write - this.read;
+      if (!this.going && queued >= target) this.going = true;
+      if (queued < 2) this.going = false;
+      if (this.going) {
+        const a = this.ring[this.read & 16383], b = this.ring[this.read + 1 & 16383];
+        this.last = a + (b - a) * this.at;
+        this.at += this.rate / sampleRate * (1 + Math.max(-1, Math.min(1, (queued - target) / target)) * 0.005);
+        const whole = Math.floor(this.at); this.at -= whole; this.read += whole;
+      } else this.last *= 0.995;
+      for (const channel of out) channel[i] = this.last;
+    }
+    return true;
+  }
+});`;
+let audio = null, speaker = null, volume = null, muted = false;
+async function unlockAudio() {
+  if (audio) { if (audio.state === "suspended") audio.resume(); return; }
+  audio = new AudioContext({ latencyHint: "interactive" });
+  try {
+    const url = URL.createObjectURL(new Blob([WORKLET], { type: "text/javascript" }));
+    await audio.audioWorklet.addModule(url);
+    volume = new GainNode(audio, { gain: muted ? 0 : 0.5 });
+    const node = new AudioWorkletNode(audio, "tia", { numberOfInputs: 0 });
+    node.connect(volume).connect(audio.destination);
+    speaker = node.port;
+  } catch (e) { console.error("no sound:", e); }
+}
+addEventListener("pointerdown", unlockAudio);
+
+function say(text, bad = false) { $("status").textContent = text; $("status").classList.toggle("bad", bad); }
+function describe() { say("Tap Space to start. On a touch screen, tap the red button."); }
+
+function insert(bytes, label) {
+  const max = 512 * 1024;
+  if (bytes.length <= max) new Uint8Array(mem.memory.buffer, vcs.platform_rom_buffer(), max).set(bytes);
+  if (bytes.length > max || !vcs.platform_load(bytes.length, Number($("mapper").value))) {
+    say(`${label} (${bytes.length} bytes) does not fit ${$("mapper").value === "0" ? "any cartridge type this knows" : "that cartridge type"}.`, true);
+    return false;
+  }
+  cartridge = bytes; name = label; failed = false;
+  setPaused(false);
+  describe();
+  return true;
+}
+async function openFile(file) {
+  if (!file || !vcs) return;
+  $("mapper").value = "0"; // a choice made for the last cartridge does not carry over
+  try { insert(new Uint8Array(await file.arrayBuffer()), file.name); }
+  catch (e) { say(`Could not read ${file.name}.`, true); }
+}
+$("file").addEventListener("change", (e) => { openFile(e.target.files[0]); e.target.value = ""; e.target.blur(); });
+addEventListener("dragover", (e) => { e.preventDefault(); document.body.classList.add("drop"); });
+addEventListener("dragleave", (e) => { if (!e.relatedTarget) document.body.classList.remove("drop"); });
+addEventListener("drop", (e) => { e.preventDefault(); document.body.classList.remove("drop"); openFile(e.dataTransfer.files[0]); });
+
+// Input. Bits follow vcs.Joy: up, down, left, right, fire.
+const UP = 1, DOWN = 2, LEFT = 4, RIGHT = 8, FIRE = 16;
+const KEYS = {
+  ArrowUp: [0, UP], ArrowDown: [0, DOWN], ArrowLeft: [0, LEFT], ArrowRight: [0, RIGHT], Space: [0, FIRE], KeyZ: [0, FIRE],
+  KeyI: [1, UP], KeyK: [1, DOWN], KeyJ: [1, LEFT], KeyL: [1, RIGHT], KeyU: [1, FIRE],
+};
+const held = new Set();         // key codes
+let touchBits = 0, mouseFire = false, turn = 0.5;
+const pressed = { select: 0, reset: 0 }; // frame time until which a clicked switch stays down
+const toggles = { bw: false, left: false, right: false };
+
+function toggle(id) { toggles[id] = !toggles[id]; $(id).setAttribute("aria-pressed", toggles[id]); }
+function setPaused(on) { paused = on; $("paused").hidden = !on; $("pause").setAttribute("aria-pressed", on); }
+function setMuted(on) { muted = on; $("mute").setAttribute("aria-pressed", on); if (volume) volume.gain.value = on ? 0 : 0.5; }
+function fullScreen() { if (document.fullscreenElement) document.exitFullscreen(); else $("tv").requestFullscreen?.().catch(() => {}); }
+const flick = (id) => { pressed[id] = performance.now() + 150; }; // long enough for a program to notice
+
+const PRESS = { Digit3: () => toggle("bw"), Digit4: () => toggle("left"), Digit5: () => toggle("right"),
+  KeyP: () => setPaused(!paused), KeyM: () => setMuted(!muted), KeyF: fullScreen };
+addEventListener("keydown", (e) => {
+  if (e.ctrlKey || e.altKey || e.metaKey || e.target.tagName === "SELECT") return;
+  const code = e.code || (e.key.length === 1 ? (e.key === " " ? "Space" : /\d/.test(e.key) ? "Digit" + e.key : "Key" + e.key.toUpperCase()) : e.key);
+  if (code === "Space" && ["BUTTON", "INPUT", "SUMMARY"].includes(e.target.tagName)) return; // it presses the button
+  if (KEYS[code] || code === "Digit1" || code === "Digit2") { held.add(code); e.preventDefault(); unlockAudio(); }
+  else if (PRESS[code] && !e.repeat) { PRESS[code](); e.preventDefault(); }
+});
+addEventListener("keyup", (e) => {
+  held.delete(e.code);
+  if (!e.code) held.clear();
+});
+addEventListener("blur", () => { held.clear(); touchBits = 0; mouseFire = false; });
+
+$("select").onclick = () => flick("select");
+$("reset").onclick = () => flick("reset");
+for (const id of ["bw", "left", "right"]) $(id).onclick = () => toggle(id);
+$("pause").onclick = () => setPaused(!paused);
+$("mute").onclick = () => setMuted(!muted);
+$("full").onclick = fullScreen;
+$("power").onclick = () => { vcs?.platform_power(); failed = false; setPaused(false); describe(); };
+$("blend").onclick = () => $("blend").setAttribute("aria-pressed", $("blend").getAttribute("aria-pressed") !== "true");
+// After a mouse click the keys should go back to the machine, not press the button again.
+addEventListener("click", (e) => { if (e.detail > 0 && e.target.tagName === "BUTTON") e.target.blur(); });
+$("controller").onchange = (e) => e.target.blur();
+$("region").onchange = (e) => { vcs.platform_set_region(Number(e.target.value)); $("power").onclick(); e.target.blur(); };
+$("mapper").onchange = (e) => {
+  if (cartridge) insert(cartridge, name); else { e.target.value = "0"; say("Open a cartridge first; the demo's type is known."); }
+  e.target.blur();
+};
+
+const paddles = () => $("controller").value === "1";
+$("tv").addEventListener("pointermove", (e) => {
+  const box = $("tv").getBoundingClientRect();
+  turn = 1 - Math.max(0, Math.min(1, (e.clientX - box.left) / box.width));
+});
+$("tv").addEventListener("pointerdown", (e) => { if (paddles()) { mouseFire = true; e.preventDefault(); } });
+addEventListener("pointerup", () => { mouseFire = false; });
+addEventListener("pointercancel", () => { mouseFire = false; });
+
+if (matchMedia("(pointer: coarse)").matches) document.body.classList.add("touch");
+addEventListener("touchstart", () => document.body.classList.add("touch"), { passive: true });
+function aim(e) {
+  const box = $("pad").getBoundingClientRect();
+  const x = e.clientX - box.left - box.width / 2, y = e.clientY - box.top - box.height / 2;
+  let bits = 0;
+  if (Math.hypot(x, y) > 16) { // eight ways, each a 45 degree wedge
+    const way = (Math.round(Math.atan2(y, x) / (Math.PI / 4)) + 8) % 8;
+    bits = [RIGHT, RIGHT | DOWN, DOWN, DOWN | LEFT, LEFT, LEFT | UP, UP, UP | RIGHT][way];
+  }
+  touchBits = touchBits & FIRE | bits;
+  const far = Math.min(1, 45 / Math.max(1, Math.hypot(x, y)));
+  $("nub").style.transform = `translate(${x * far}px, ${y * far}px)`;
+}
+const capture = (e) => { try { e.currentTarget.setPointerCapture(e.pointerId); } catch {} e.preventDefault(); };
+$("pad").addEventListener("pointerdown", (e) => { capture(e); aim(e); });
+$("pad").addEventListener("pointermove", (e) => { if (e.buttons) aim(e); });
+for (const kind of ["pointerup", "pointercancel"]) {
+  $("pad").addEventListener(kind, () => { touchBits &= FIRE; $("nub").style.transform = ""; });
+  $("fire").addEventListener(kind, () => { touchBits &= ~FIRE; });
+}
+$("fire").addEventListener("pointerdown", (e) => { capture(e); touchBits |= FIRE; });
+
+function readInput(now, dt) {
+  const joy = [touchBits, 0];
+  for (const code of held) if (KEYS[code]) joy[KEYS[code][0]] |= KEYS[code][1];
+  const pads = [...(navigator.getGamepads?.() ?? [])].filter((p) => p && p.connected && p.mapping === "standard").slice(0, 2);
+  let start = false, back = false;
+  pads.forEach((pad, i) => {
+    const down = (b) => pad.buttons[b]?.pressed;
+    if (down(12) || pad.axes[1] < -0.5) joy[i] |= UP;
+    if (down(13) || pad.axes[1] > 0.5) joy[i] |= DOWN;
+    if (down(14) || pad.axes[0] < -0.5) joy[i] |= LEFT;
+    if (down(15) || pad.axes[0] > 0.5) joy[i] |= RIGHT;
+    if (down(0) || down(1) || down(2) || down(3)) joy[i] |= FIRE;
+    start ||= down(9); back ||= down(8);
+  });
+  if (paddles()) {
+    const way = (joy[0] & LEFT ? 1 : 0) - (joy[0] & RIGHT ? 1 : 0);
+    turn = Math.max(0, Math.min(1, turn + way * dt * 1.2));
+  }
+  // Games use only part of the knob's travel, so the picture's width covers the first half of it.
+  vcs.platform_paddle(0, 0.02 + turn * 0.5);
+  for (let i = 1; i < 4; i++) vcs.platform_paddle(i, 0.27);
+  const switches = (held.has("Digit2") || start || now < pressed.reset ? 1 : 0) | (held.has("Digit1") || back || now < pressed.select ? 2 : 0)
+    | (toggles.bw ? 4 : 0) | (toggles.left ? 8 : 0) | (toggles.right ? 16 : 0);
+  vcs.platform_input(paddles(), joy[0], joy[1], switches, joy[0] & FIRE || mouseFire ? 1 : 0);
+}
+
+let before = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.max(0, Math.min(0.1, (now - before) / 1000));
+  before = now;
+  if (paused) return;
+  readInput(now, dt);
+  if (vcs.platform_run(dt, $("blend").getAttribute("aria-pressed") === "true")) draw();
+  const count = vcs.platform_take_audio();
+  if (speaker && audio.state === "running" && count) {
+    speaker.postMessage({ rate: vcs.platform_audio_rate(), samples: new Float32Array(mem.memory.buffer, vcs.platform_audio_ptr(), count).slice() });
+  }
+  if (!failed && vcs.platform_jammed()) {
+    failed = true;
+    say(`${name} stopped: it ran an instruction that locks the processor. Try another cartridge type.`, true);
+  }
+}
+
+odin.runWasm("vcs.wasm?v=9e1d662b00", null, {}, mem).then(() => {
+  vcs = mem.exports;
+  return fetch("load-the-truck.a26?v=9e1d662b00");
+}).then((r) => {
+  if (!r.ok) throw new Error("cartridge: " + r.status);
+  return r.arrayBuffer();
+}).then((b) => {
+  insert(new Uint8Array(b), "Load the Truck");
+  requestAnimationFrame((now) => { before = now; frame(now); });
+}).catch((e) => { console.error(e); say("The game could not load. Try reloading the page.", true); });
+</script>
+</body>
+</html>

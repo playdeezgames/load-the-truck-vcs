@@ -1,5 +1,7 @@
 # Load the Truck for the VCS
 
+Play it: https://playdeezgames.github.io/load-the-truck-vcs/
+
 [Load the Truck](https://github.com/playdeezgames/load-the-truck) on an Atari 2600, in first person. Carry every box into the truck, shut its doors, and see how long it took. Made to run in the [VCS Emulator](https://github.com/playdeezgames/vcs-emulator); not tried on real hardware.
 
 - **Joystick:** up and down walk, left and right turn. Tap the button to pick up, put down or shut the doors (it acts when let go). Hold it and push left or right to sidestep. Press the button to start, and again after the results for the next truck. Reset starts over.
@@ -11,7 +13,7 @@ Needs the `vcs-emulator` and `load-the-truck` repos next to this one.
 
 - `tools/build.py` makes `build/load-the-truck.a26` (16K, M Network E7 board, 2K of RAM).
 - `tools/test.sh [picture folder]` plays it in the emulator beside the real game's rules: 360 random moves and a whole truck, in six parts side by side. It checks the state and the counts after every move, that every frame is 262 lines, that the stack stays clear of the variables, and every block of the screens it samples. About a minute on an idle machine.
-- `tools/page.sh` puts the emulator page in `build/web` with the cartridge already in it.
+- `tools/pages.sh` builds `docs/`, the page GitHub Pages serves: the emulator with the cartridge already in it. Commit and push `docs/` to update it.
 
 ## How it works
 
